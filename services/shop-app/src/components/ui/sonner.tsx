@@ -1,0 +1,35 @@
+"use client";
+
+import { useTheme } from "next-themes";
+import { Toaster as Sonner, ToasterProps } from "sonner";
+
+const Toaster = ({ ...props }: ToasterProps) => {
+  const { theme = "system" } = useTheme();
+
+  return (
+    <Sonner
+      theme={theme as ToasterProps["theme"]}
+      className="toaster group"
+      position="top-right"
+      offset={16}
+      style={
+        {
+          "--normal-bg": "hsl(var(--background))",
+          "--normal-text": "hsl(var(--foreground))",
+          "--normal-border": "hsl(var(--border))",
+        } as React.CSSProperties
+      }
+      toastOptions={{
+        style: {
+          background: "hsl(var(--background))",
+          border: "1px solid hsl(var(--border))",
+          color: "hsl(var(--foreground))",
+        },
+        className: "shadow-lg",
+      }}
+      {...props}
+    />
+  );
+};
+
+export { Toaster };

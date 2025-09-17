@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package cart.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// ───────────────────────── Service ─────────────────────────
+service CartService {
+  rpc GetCart(GetCartRequest) returns (GetCartResponse);
+  rpc ListCarts(ListCartsRequest) returns (ListCartsResponse);
+
+  rpc SyncCart(SyncCartRequest) returns (SyncCartResponse); // merges guest ↔ user
+  rpc SetLineItem(SetLineItemRequest) returns (SetLineItemResponse);
+
+  // Internal only - not exposed in public API gateway
+  rpc DeleteCart(DeleteCartRequest) returns (DeleteCartResponse);
+
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message GetCartRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+  string cart_id = 2; // optional, validated as UUID if provided
+}
+message GetCartResponse {
+  Cart cart = 1;
+}
+
+message ListCartsRequest {} // works for guests & users
+message ListCartsResponse {
+  repeated Cart carts = 1;
+}
+
+message SyncCartRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message SyncCartResponse {
+  Cart cart = 1;
+}
+
+message SetLineItemRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+  string variant_id = 2 [(buf.validate.field).string.uuid = true];
+  int32 new_qty = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lt: 1000
+  }];
+  string cart_id = 4; // optional, for targeting specific cart
+}
+
+message SetLineItemResponse {
+  Cart cart = 1;
+}
+
+message DeleteCartRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+  string cart_id = 2 [(buf.validate.field).string.uuid = true];
+}
+message DeleteCartResponse {
+  bool deleted = 1;
+}
+
+message HealthCheckRequest {}
+message HealthCheckResponse {
+  string status = 1;
+}
+
+// ────────────────────────── Core Types ────────────────────────────
+message Cart {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string shop_id = 2 [(buf.validate.field).string.min_len = 1];
+
+  // cached display helpers
+  string shop_slug = 3;
+  string shop_name = 4;
+
+  repeated CartItem items = 5;
+
+  int64 subtotal = 6;
+  int32 total_items = 7;
+
+  int64 version = 8; // optimistic-lock token
+
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message CartItem {
+  string product_id = 1 [(buf.validate.field).string.uuid = true];
+  string variant_id = 2 [(buf.validate.field).string.uuid = true];
+  string product_name = 3;
+  repeated SelectedOption selected_options = 4; // Let FE decide how to display
+  int32 quantity = 5 [(buf.validate.field).int32.gt = 0];
+
+  int64 unit_price = 6;
+  int64 total_price = 7;
+
+  string image_url = 8;
+  string product_slug = 9; // For product detail page links
+}
+
+message SelectedOption {
+  string name = 1; // e.g. "Size"
+  string value = 2; // e.g. "M"
+}

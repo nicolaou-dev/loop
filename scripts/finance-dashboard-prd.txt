@@ -1,0 +1,251 @@
+# Product Requirements Document: Shop Finance Dashboard
+
+## Executive Summary
+
+**Project**: LoopMart Shop Finance Dashboard - Comprehensive Financial Management for Shop Owners
+**Mission**: Replace Stripe dashboard access with a self-service finance management interface
+**User Flow**: Account Status → Stripe Components → Payment Management → Financial Analytics
+
+## Problem Statement
+
+Shop owners currently lack access to Stripe dashboard and need comprehensive finance management without platform involvement. The admin-ui directs them to complete onboarding but provides no ongoing financial tools.
+
+## Solution Overview
+
+Build a 4-phase finance dashboard using Stripe Connect embedded components and internal payment management:
+
+### Phase 1: Account Status Infrastructure ✅ COMPLETED
+- **GetAccountStatus RPC**: Retrieve charges_enabled, payouts_enabled, requirements from Stripe
+- **Dynamic Status UI**: Replace static onboarding with real-time account status
+- **Finance Section**: Dedicated /finance routing with conditional navigation
+- **Permission System**: Role-based access control for financial operations
+
+### Phase 2: Stripe Embedded Components ✅ COMPLETED  
+- **Stripe Connect SDK**: Integration with embedded components
+- **Account Management**: Business details and settings component
+- **Balances**: Current balance and payout information component
+- **Notification Banner**: Requirements alerts and account status warnings
+- **Authentication**: Component session management with proper token handling
+
+### Phase 3: Payment & Order Management ✅ COMPLETED
+- **RefundOrder RPC**: Stripe-integrated refund processing with enum validation
+- **Payment Intent Integration**: Orders connected to Stripe payment intents for complete financial tracking
+- **Payouts Component**: Stripe embedded payout history and management
+- **Order Refund UI**: Comprehensive refund interface with AlertDialog and validation
+- **Permissions**: ActionOrderRefund added to middleware and OPA policies
+
+### Phase 4: Reporting & Analytics 🔄 IN PROGRESS
+- **Transaction Export**: CSV/PDF export functionality
+- **Fee Breakdown**: Stripe fees + platform fees calculation
+- **Dashboard Overview**: Revenue charts and financial metrics
+- **Key Metrics**: Display essential financial KPIs
+
+## Technical Architecture
+
+### Backend Services
+
+#### Connect Account Service (`/api/internal/connect_account/`)
+```go
+// Core Stripe Connect operations
+- CreateConnectAccount: Stripe account creation with no dashboard access
+- CreateConnectAccountLink: Onboarding flow URLs
+- GetAccountStatus: Real-time account status (charges_enabled, payouts_enabled, requirements)
+- CreateComponentSession: Embedded component authentication
+```
+
+#### Order Service Enhancements (`/api/internal/order/`)
+```go
+// Enhanced with Stripe payment integration
+- RefundOrder: Full Stripe refund processing with enum validation
+- GetPaymentDetails: Payment intent information retrieval
+- Payment Intent Integration: Orders linked to Stripe payment intents
+```
+
+### Frontend Implementation
+
+#### Finance Dashboard (`/services/admin-ui/pages/@shop-slug/finance/`)
+```
+finance/
+├── +Page.tsx              # Main dashboard with account status
+├── account-management/     # Stripe embedded account settings
+├── balances/              # Balance and payout information  
+├── payouts/               # Payout history with embedded component
+└── [Future: analytics/]   # Financial reporting and charts
+```
+
+#### Key Components
+- **Dynamic Status Display**: Real-time account onboarding status
+- **Stripe Connect Integration**: Embedded components with proper authentication
+- **Refund Management**: Order-level refund processing with validation
+- **Payment Information**: Enhanced order details with payment intent data
+
+## Implementation Status
+
+### ✅ Completed Features
+
+#### Phase 1: Account Status Infrastructure
+- **GetAccountStatus RPC** with Stripe account retrieval
+- **Dynamic status-based UI** replacing static onboarding messages
+- **Finance section routing** with tabbed interface
+- **Permission system** with role-based financial access
+
+#### Phase 2: Stripe Embedded Components
+- **Stripe Connect SDK** integration with `/pure` imports for SSR compatibility
+- **Component authentication** with createComponentSession API
+- **Account Management** embedded component for business details
+- **Balances component** showing current balance and payouts
+- **Notification banner** for account requirements and alerts
+
+#### Phase 3: Payment & Order Management
+- **RefundOrder RPC** with complete Stripe integration and enum validation
+- **Order-payment integration** with stripe_payment_intent_id handling
+- **Payouts embedded component** with proper React pattern
+- **Enhanced order UI** with payment information display
+- **Permission system** updated for refund operations
+
+### 🔄 Current Issues
+- **Payouts page**: Reported as broken, needs investigation
+- **Component session errors**: "Failed to create component session" resolved but monitoring needed
+
+### 📋 Pending Features (Phase 4)
+
+#### Transaction Export (Phase 4.1)
+- CSV export functionality for transaction history
+- PDF statements with shop branding
+- Date range filtering and custom reporting
+
+#### Fee Breakdown (Phase 4.2)  
+- Stripe fee calculation and display
+- Platform fee integration
+- Profit margin analysis
+
+#### Dashboard Analytics (Phase 4.3)
+- Revenue charts with time series data
+- Order volume and conversion metrics
+- Financial KPI dashboard
+
+#### Key Metrics (Phase 4.4)
+- Monthly recurring revenue tracking
+- Customer lifetime value calculation
+- Payment method analytics
+
+## Technical Patterns Established
+
+### Stripe Connect Integration
+```typescript
+// Component session creation
+const clientSecret = await createComponentSession(
+  shopData.connectAccountId, 
+  ["payouts"], 
+  undefined, 
+  shopSlug
+);
+
+// Stripe Connect initialization (client-side only)
+const stripeConnectInstance = await loadConnectAndInitialize({
+  publishableKey: import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY,
+  fetchClientSecret: async () => clientSecret,
+});
+
+// Component usage
+<ConnectComponentsProvider connectInstance={stripeConnectInstance}>
+  <ConnectPayouts />
+</ConnectComponentsProvider>
+```
+
+### Permission System
+```go
+// Middleware permissions
+ActionOrderRefund = "order:refund"
+
+// OPA policy integration
+allow if {
+    input.action == "order:refund"
+    input.user.role == "shop_owner"
+}
+```
+
+### Error Handling Patterns
+```go
+// Null-safe payment intent handling
+StripePaymentIntentId: safeString(order.StripePaymentIntentID),
+
+func safeString(ptr *string) string {
+    if ptr == nil {
+        return ""
+    }
+    return *ptr
+}
+```
+
+## Design Principles
+
+### Self-Service Finance Management
+- **No Platform Dependency**: Shop owners manage finances independently
+- **Stripe Native Experience**: Embedded components maintain Stripe UX consistency
+- **Comprehensive Coverage**: All essential financial operations available
+
+### User Experience Focus
+- **Progressive Disclosure**: Start with account status, expand to advanced features
+- **Contextual Information**: Payment details integrated into order management
+- **Error Prevention**: Validation and confirmation for destructive operations
+
+### Technical Excellence
+- **Type Safety**: Full TypeScript integration with protobuf generation
+- **Performance**: Server-side rendering with client-side interactivity
+- **Error Handling**: Graceful degradation and user-friendly error messages
+
+## Success Metrics
+
+### Phase 1-3 Achievements ✅
+- **Account Status Automation**: Dynamic onboarding flow replacing static messaging
+- **Stripe Component Integration**: Full embedded component suite operational
+- **Payment Management**: Complete refund processing with order integration
+- **Developer Experience**: Type-safe APIs with proper error handling
+
+### Phase 4 Targets 🎯
+- **Transaction Export**: 100% of financial data exportable
+- **Fee Transparency**: Complete fee breakdown visibility
+- **Financial Insights**: Actionable dashboard analytics
+- **User Adoption**: Shop owners managing finances without platform support
+
+## Risk Mitigation
+
+### Technical Risks
+- **Stripe API Changes**: Use stable API versions, monitor deprecations
+- **Component Compatibility**: Test embedded components across browsers
+- **Session Management**: Robust token refresh and error handling
+
+### Business Risks  
+- **User Confusion**: Clear navigation and contextual help
+- **Data Accuracy**: Validation layers and reconciliation processes
+- **Platform Migration**: Designed for easy transition to self-hosted Stripe
+
+## Future Enhancements
+
+### Advanced Analytics
+- Revenue forecasting and trend analysis
+- Customer segmentation and payment behavior
+- Automated financial alerts and notifications
+
+### Integration Expansion
+- Multi-payment processor support
+- Accounting software integration (QuickBooks, Xero)
+- Tax calculation and reporting automation
+
+### Mobile Optimization
+- Mobile-responsive finance dashboard
+- Push notifications for important financial events
+- Offline capability for financial data access
+
+## Conclusion
+
+The Shop Finance Dashboard successfully replaces Stripe dashboard access with a comprehensive, self-service financial management system. The phased approach delivered immediate value while establishing a foundation for advanced financial analytics and reporting.
+
+**Key Achievements:**
+- ✅ Complete Stripe Connect embedded component integration
+- ✅ Order-payment system integration with refund processing
+- ✅ Dynamic account status management
+- ✅ Type-safe API layer with proper error handling
+
+**Next Phase:** Focus on reporting and analytics (Phase 4) to complete the comprehensive finance dashboard vision.

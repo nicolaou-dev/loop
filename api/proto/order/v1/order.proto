@@ -1,0 +1,206 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "buf/validate/validate.proto";
+
+service OrderService {
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  rpc GetOrderByCheckoutID(GetOrderByCheckoutIDRequest) returns (GetOrderByCheckoutIDResponse);
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  rpc ListUserOrders(ListUserOrdersRequest) returns (ListUserOrdersResponse);
+  rpc UpdateOrderStatus(UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
+  rpc RefundOrder(RefundOrderRequest) returns (RefundOrderResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message CreateOrderRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+  string shop_name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string shop_slug = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string checkout_session_id = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  string stripe_payment_intent_id = 5;
+  CustomerInfo customer = 6 [(buf.validate.field).required = true];
+  repeated OrderItem items = 7;
+  int64 subtotal = 8;
+  int64 total = 9;
+  string user_id = 10; // Optional - empty for anonymous orders
+  optional string payment_method_id = 11; // Stripe payment method ID
+}
+
+message CreateOrderResponse {
+  Order order = 1;
+}
+
+message GetOrderRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetOrderResponse {
+  Order order = 1;
+}
+
+message GetOrderByCheckoutIDRequest {
+  string checkout_session_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message GetOrderByCheckoutIDResponse {
+  Order order = 1;
+}
+
+message ListOrdersRequest {
+  int32 page = 2 [(buf.validate.field).int32.gte = 1];
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 100
+  }];
+}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+  int32 total_count = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+message ListUserOrdersRequest {
+  int32 page = 1 [(buf.validate.field).int32.gte = 1];
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 100
+  }];
+}
+
+message ListUserOrdersResponse {
+  repeated Order orders = 1;
+  int32 total_count = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+message UpdateOrderStatusRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  OrderStatus status = 2 [(buf.validate.field).enum.defined_only = true];
+}
+
+message UpdateOrderStatusResponse {
+  Order order = 1;
+}
+
+message RefundOrderRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  optional int64 amount = 2; // If not provided, full refund
+  optional RefundReason reason = 3;
+}
+
+message RefundOrderResponse {
+  Order order = 1;
+  string refund_id = 2; // Stripe refund ID
+  int64 refunded_amount = 3;
+}
+
+message Order {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string shop_id = 2 [(buf.validate.field).string.min_len = 1];
+  string shop_name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string shop_slug = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string checkout_session_id = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  string stripe_payment_intent_id = 6;
+  string user_id = 7 [(buf.validate.field).string.min_len = 1];
+  OrderStatus status = 8;
+  CustomerInfo customer = 9 [(buf.validate.field).required = true];
+  repeated OrderItem items = 10;
+  int64 subtotal = 11;
+  int64 total = 12;
+  string created_at = 13;
+  string updated_at = 14;
+  optional PaymentInfo payment_info = 15;
+}
+
+message PaymentInfo {
+  string payment_method_id = 1; // Internal use only, not exposed to FE
+  string card_brand = 2; // "visa", "mastercard", etc.
+  string card_last4 = 3;
+  int32 card_exp_month = 4;
+  int32 card_exp_year = 5;
+  optional string card_funding = 6; // "credit", "debit", etc.
+}
+
+message OrderItem {
+  string product_id = 1 [(buf.validate.field).string.uuid = true];
+  string variant_id = 2 [(buf.validate.field).string.uuid = true];
+  string product_name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  repeated SelectedOption selected_options = 4; // Let FE decide how to display
+  int32 quantity = 5 [(buf.validate.field).int32.gt = 0];
+  int64 unit_price = 6;
+  int64 total_price = 7;
+  string image_url = 8;
+}
+
+message SelectedOption {
+  string name = 1;
+  string value = 2;
+}
+
+message CustomerInfo {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  Address shipping_address = 3;
+}
+
+message Address {
+  string line1 = 1 [(buf.validate.field).string = {max_len: 200}];
+  string line2 = 2 [(buf.validate.field).string = {max_len: 200}];
+  string city = 3 [(buf.validate.field).string = {max_len: 100}];
+  string postal_code = 4 [(buf.validate.field).string = {max_len: 20}];
+  string country = 5 [(buf.validate.field).string = {max_len: 2}];
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_UNFULFILLED = 1;
+  ORDER_STATUS_FULFILLED = 2;
+  ORDER_STATUS_CANCELLED = 3;
+  ORDER_STATUS_REFUNDED = 4;
+}
+
+enum RefundReason {
+  REFUND_REASON_UNSPECIFIED = 0;
+  REFUND_REASON_REQUESTED_BY_CUSTOMER = 1;
+  REFUND_REASON_DUPLICATE = 2;
+  REFUND_REASON_FRAUDULENT = 3;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+}

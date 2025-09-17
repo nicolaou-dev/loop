@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package notification.v1;
+
+import "buf/validate/validate.proto";
+
+// NotificationService handles sending various types of notifications
+service NotificationService {
+  // Send an email OTP
+  rpc SendOTP(SendOTPRequest) returns (SendOTPResponse);
+
+  // Health check
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+// Status of a notification send operation
+enum SendStatus {
+  SEND_STATUS_UNSPECIFIED = 0;
+  SEND_STATUS_SUCCESS = 1;
+  SEND_STATUS_FAILED = 2;
+}
+
+// Request to send an email OTP notification
+message SendOTPRequest {
+  // Recipient email address
+  string email = 1 [(buf.validate.field).string.email = true];
+
+  // The OTP code to send
+  string otp = 2 [(buf.validate.field).string = {
+    min_len: 4
+    max_len: 10
+    pattern: "^[0-9]+$"
+  }];
+}
+
+// Response after sending an email OTP
+message SendOTPResponse {
+  // Status of the send operation
+  SendStatus status = 1;
+
+  // Any additional message from the provider
+  optional string message = 2;
+
+  // Provider-specific identifier (e.g., Mailgun message ID)
+  optional string provider_id = 3;
+}
+
+// Health check request
+message HealthRequest {}
+
+// Health check response
+message HealthResponse {
+  string status = 1;
+  map<string, string> details = 2;
+}
+

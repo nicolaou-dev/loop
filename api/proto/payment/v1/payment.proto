@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package payment.v1;
+
+import "buf/validate/validate.proto";
+
+service PaymentService {
+  rpc ListUserPaymentMethods(ListUserPaymentMethodsRequest) returns (ListUserPaymentMethodsResponse);
+  rpc GetPaymentMethod(GetPaymentMethodRequest) returns (GetPaymentMethodResponse);
+}
+
+message ListUserPaymentMethodsRequest {}
+
+message ListUserPaymentMethodsResponse {
+  repeated PaymentMethod payment_methods = 1;
+}
+
+message GetPaymentMethodRequest {
+  string payment_method_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetPaymentMethodResponse {
+  PaymentMethod payment_method = 1;
+}
+
+message PaymentMethod {
+  string id = 1;
+  string type = 2;
+  string last4 = 3;
+  string brand = 4;
+  int32 exp_month = 5;
+  int32 exp_year = 6;
+  bool is_default = 7;
+  optional string funding = 8; // "credit", "debit", etc.
+}

@@ -1,0 +1,159 @@
+syntax = "proto3";
+
+package product.v1;
+
+import "buf/validate/validate.proto";
+
+service ProductService {
+  rpc Create(CreateRequest) returns (CreateResponse);
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc GetBySlug(GetBySlugRequest) returns (GetBySlugResponse);
+  rpc GetVariant(GetVariantRequest) returns (GetVariantResponse);
+  rpc BatchGet(BatchGetRequest) returns (BatchGetResponse);
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc List(ListRequest) returns (ListResponse);
+  rpc UploadImage(UploadImageRequest) returns (UploadImageResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message Product {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string shop_id = 2 [(buf.validate.field).string.min_len = 1];
+  string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  optional string description = 4 [(buf.validate.field).string = {max_len: 1000}];
+  string image_url = 6;
+  repeated ProductVariant variants = 8;
+  bool has_variants = 9;
+  string slug = 10;
+}
+
+message ProductVariant {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  int64 price = 3;
+  repeated SelectedOption selected_options = 10;
+}
+
+message SelectedOption {
+  string name = 1; // “Size”
+  string value = 2; // “M”
+}
+
+message CreateRequest {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  optional string description = 2 [(buf.validate.field).string = {max_len: 1000}];
+  int64 price = 3;
+
+  repeated ProductVariantCreate variants = 5;
+}
+
+message ProductVariantCreate {
+  repeated SelectedOption selected_options = 1;
+  int64 price = 2;
+}
+
+message CreateResponse {
+  Product product = 1;
+}
+
+message GetRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetResponse {
+  Product product = 1;
+}
+
+message GetBySlugRequest {
+  string shop_id = 1 [(buf.validate.field).string.uuid = true];
+  string slug = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetBySlugResponse {
+  Product product = 1;
+}
+
+message GetVariantRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetVariantResponse {
+  ProductVariant variant = 1;
+  Product product = 2;
+}
+
+message BatchGetRequest {
+  repeated string ids = 1 [(buf.validate.field).repeated.items.string.uuid = true];
+}
+
+message BatchGetResponse {
+  repeated Product products = 1;
+}
+
+message UpdateRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  optional string description = 3 [(buf.validate.field).string = {max_len: 1000}];
+  int64 price = 4;
+  repeated ProductVariantUpdate variants = 6;
+}
+
+message ProductVariantUpdate {
+  optional string id = 1 [(buf.validate.field).string.uuid = true]; // If provided, update existing variant
+  int64 price = 2;
+  repeated SelectedOption selected_options = 3;
+}
+
+message UpdateResponse {
+  Product product = 1;
+}
+
+message DeleteRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DeleteResponse {
+  string id = 1;
+}
+
+message ListRequest {
+  string shop_id = 1 [(buf.validate.field).string.uuid = true];
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gt: 0
+    lt: 100
+  }];
+  string page_token = 3;
+}
+
+message ListResponse {
+  repeated Product products = 1;
+  string next_page_token = 2;
+}
+
+message UploadImageRequest {
+  string product_id = 1 [(buf.validate.field).string.uuid = true];
+  bytes image = 2 [(buf.validate.field).bytes = {min_len: 1}];
+  string filename = 3 [(buf.validate.field).string = {pattern: "^[^\\s]+\\.[a-zA-Z0-9]+$"}];
+  string content_type = 4 [(buf.validate.field).string = {pattern: "^image\\/.*$"}];
+}
+
+message UploadImageResponse {
+  string image_url = 1;
+}
+
+// Variant Configuration for product creation
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+}

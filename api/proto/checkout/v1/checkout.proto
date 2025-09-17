@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+package checkout.v1;
+
+import "address/v1/address.proto";
+import "buf/validate/validate.proto";
+import "shop/v1/shop.proto";
+import "user/v1/user.proto";
+
+service CheckoutService {
+  rpc HandleStripeWebhook(HandleStripeWebhookRequest) returns (HandleStripeWebhookResponse);
+  rpc CreateCheckoutSession(CreateCheckoutSessionRequest) returns (CreateCheckoutSessionResponse);
+  rpc GetCheckout(GetCheckoutRequest) returns (GetCheckoutResponse);
+  rpc ProcessCheckout(ProcessCheckoutRequest) returns (ProcessCheckoutResponse);
+  rpc CompleteCheckout(CompleteCheckoutRequest) returns (CompleteCheckoutResponse);
+  rpc FulfillCheckout(FulfillCheckoutRequest) returns (FulfillCheckoutResponse);
+  rpc CreateSetupIntent(CreateSetupIntentRequest) returns (CreateSetupIntentResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message HandleStripeWebhookRequest {
+  bytes payload = 1 [(buf.validate.field).required = true];
+  string signature = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1000
+  }];
+}
+
+message HandleStripeWebhookResponse {
+  bool processed = 1;
+}
+
+message GetCheckoutRequest {
+  string checkout_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetCheckoutResponse {
+  string checkout_id = 1;
+  shop.v1.Shop shop = 2;
+  int64 subtotal = 3;
+  int64 total = 4;
+  string status = 5;
+  address.v1.Address shipping_address = 6;
+  string setup_intent_client_secret = 7;
+  repeated CheckoutItem items = 8;
+  user.v1.Customer customer = 9;
+  string user_id = 10;
+}
+
+message CheckoutItem {
+  string variant_id = 1;
+  string product_name = 2;
+  repeated SelectedOption selected_options = 3;
+  int32 quantity = 4;
+  int64 unit_price = 5;
+  int64 total_price = 6;
+  string image_url = 7;
+}
+
+message SelectedOption {
+  string name = 1;
+  string value = 2;
+}
+
+message ProcessCheckoutRequest {
+  string checkout_id = 1 [(buf.validate.field).string.uuid = true];
+  string email = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+
+  // Either use existing address OR provide new address details
+  oneof address_info {
+    string address_id = 3 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 255
+    }];
+
+    address.v1.CreateAddressRequest new_address = 4;
+  }
+
+  string payment_method_id = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  bool save_details = 6;
+}
+
+message ProcessCheckoutResponse {
+  string payment_intent_client_secret = 1;
+  string connected_account_id = 2;
+}
+
+message CompleteCheckoutRequest {
+  string checkout_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CompleteCheckoutResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message FulfillCheckoutRequest {
+  string checkout_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message FulfillCheckoutResponse {
+  bool success = 1;
+  string order_id = 2;
+  string message = 3;
+}
+
+message CreateSetupIntentRequest {
+  string checkout_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CreateSetupIntentResponse {
+  string setup_intent_client_secret = 1;
+  string connected_account_id = 2; // For anonymous users, indicates which Stripe account to use
+}
+
+message CreateCheckoutSessionRequest {
+  string shop_id = 1 [(buf.validate.field).string.min_len = 1];
+  string cart_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message CreateCheckoutSessionResponse {
+  string checkout_id = 1;
+  string setup_intent_client_secret = 2;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+}

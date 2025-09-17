@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package user.v1;
+
+import "buf/validate/validate.proto";
+import "payment/v1/payment.proto";
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+}
+
+message GetUserRequest {
+  // User ID can be provided directly to avoid cyclic dependencies
+  // If not provided, it will be derived from auth context
+  optional string user_id = 1;
+}
+
+message GetUserResponse {
+  User user = 1;
+}
+
+message CreateUserRequest {
+  string email = 1 [(buf.validate.field).string.email = true];
+  string name = 2;
+}
+
+message CreateUserResponse {
+  User user = 1;
+}
+
+
+message User {
+  string id = 1;
+  string email = 2;
+  bool email_verified = 3;
+  string image = 4;
+  string created_at = 5;
+  string updated_at = 6;
+  string name = 7;
+  string stripe_customer_id = 8 [(buf.validate.field).string.min_len = 1];
+  string phone = 9;
+  optional string default_payment_method_id = 10;
+}
+
+message Customer {
+  string email = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  string name = 2;
+  string phone = 3;
+}

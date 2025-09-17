@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package address.v1;
+
+import "buf/validate/validate.proto";
+
+service AddressService {
+  rpc ListUserAddresses(ListUserAddressesRequest) returns (ListUserAddressesResponse);
+  rpc GetAddress(GetAddressRequest) returns (GetAddressResponse);
+  rpc CreateAddress(CreateAddressRequest) returns (CreateAddressResponse);
+  rpc UpdateAddress(UpdateAddressRequest) returns (UpdateAddressResponse);
+  rpc DeleteAddress(DeleteAddressRequest) returns (DeleteAddressResponse);
+}
+
+message ListUserAddressesRequest {
+  // User ID is derived from auth context
+}
+
+message ListUserAddressesResponse {
+  repeated Address addresses = 1;
+}
+
+message GetAddressRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetAddressResponse {
+  Address address = 1;
+}
+
+message CreateAddressRequest {
+  string name = 1 [(buf.validate.field).string.min_len = 1];
+  string line1 = 2 [(buf.validate.field).string.min_len = 1];
+  string line2 = 3;
+  string city = 4 [(buf.validate.field).string.min_len = 1];
+  string postal_code = 5 [(buf.validate.field).string.min_len = 1];
+  string country = 6 [(buf.validate.field).string.min_len = 1];
+  string phone = 7;
+  bool is_default = 8;
+}
+
+message CreateAddressResponse {
+  Address address = 1;
+}
+
+message UpdateAddressRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string name = 2 [(buf.validate.field).string.min_len = 1];
+  string line1 = 3 [(buf.validate.field).string.min_len = 1];
+  string line2 = 4;
+  string city = 5 [(buf.validate.field).string.min_len = 1];
+  string postal_code = 6 [(buf.validate.field).string.min_len = 1];
+  string country = 7 [(buf.validate.field).string.min_len = 1];
+  string phone = 8;
+  bool is_default = 9;
+}
+
+message UpdateAddressResponse {
+  Address address = 1;
+}
+
+message DeleteAddressRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DeleteAddressResponse {
+  // Empty response
+}
+
+message Address {
+  string id = 1;
+  string name = 2;
+  string line1 = 3;
+  string line2 = 4;
+  string city = 5;
+  string postal_code = 6;
+  string country = 7;
+  string phone = 8;
+  bool is_default = 9;
+}
+

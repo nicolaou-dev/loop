@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package finance.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/loopmart/loopmart/api/gen/finance/v1;financev1";
+
+service FinanceService {
+  rpc ExportBalances(ExportBalancesRequest) returns (ExportBalancesResponse);
+}
+
+message ExportBalancesRequest {
+  string shop_id = 1;
+  optional google.protobuf.Timestamp start_date = 2;
+  optional google.protobuf.Timestamp end_date = 3;
+  ExportFormat format = 4;
+}
+
+message ExportBalancesResponse {
+  bytes data = 1;
+  string filename = 2;
+  string content_type = 3;
+}
+
+enum ExportFormat {
+  EXPORT_FORMAT_UNSPECIFIED = 0;
+  EXPORT_FORMAT_CSV = 1;
+  EXPORT_FORMAT_EXCEL = 2;
+  EXPORT_FORMAT_PDF = 3;
+}

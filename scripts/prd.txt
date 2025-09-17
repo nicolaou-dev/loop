@@ -1,0 +1,589 @@
+# Product Requirements Document: LoopMart Shop App
+
+## Executive Summary
+
+**Project**: LoopMart Customer Storefront - High-Conversion Mobile E-commerce App
+**Mission**: Create a blazing-fast, conversion-optimized customer shopping experience
+**User Flow**: Shop Discovery → Shop Storefront → Product Browsing → Cart → Checkout → Purchase
+
+## Product Vision
+
+Build a mobile-first e-commerce storefront that turns casual browsers into buyers through optimized user experience, instant interactions, and frictionless checkout. Leverage existing microservices architecture to create a Shopify Shop app-inspired customer experience.
+
+## Current Architecture Analysis
+
+### Available APIs (Existing Microservices)
+✅ **Product Service** (`/product.v1.ProductService`)
+- List products with pagination (shop-scoped)
+- Get individual product details
+- Currency: EUR only
+- Images: URLs supported (upload not implemented)
+
+✅ **Cart Service** (`/cart.v1.CartService`)  
+- Full cart CRUD operations
+- Redis-based storage with 24h TTL
+- User + shop scoped cart IDs
+- Real-time subtotal calculation
+
+✅ **Order Service** (`/order.v1.OrderService`)
+- Order creation and retrieval
+- Order status management
+- Customer info with shipping address
+- Shop-scoped order history
+
+✅ **Checkout Service** (`/checkout.v1.CheckoutService`)
+- Stripe checkout session creation
+- Order fulfillment processing
+- Webhook handling for payment completion
+
+✅ **Authentication & Authorization**
+- Better Auth with organization-based multi-tenancy
+- Anonymous plugin configured (`emailDomainName: "anonymous-loopmart.co"`)
+- Better Auth anonymous users (authenticated sessions without PII)
+- OPA-based permissions (anonymous users can shop)
+
+### Technical Stack
+- **API Communication**: @connectrpc/connect-next for type-safe gRPC-Web
+- **Framework**: Next.js 15 (App Router)
+- **Routing Pattern**: `/[shop-slug]/` (established in admin UI)
+- **UI Components**: TailwindCSS + shadcn/ui
+- **State Management**: Minimal - React Context for cart only
+
+## User Stories & Core Features
+
+### Epic 1: Shop Discovery & Entry
+**User Flow**: Customer finds and enters a shop
+
+#### Shop Listing Implementation
+- Add shop listing endpoint to auth service (leverages existing organizations)
+- Shop discovery page at root (`/`)
+- Consistent branding across all shops (MVP)
+
+#### User Stories
+- As a customer, I want to browse available shops on the homepage
+- As a customer, I want to enter a shop and see its product catalog
+- As a customer, I want consistent branding experience across shops
+
+### Epic 2: Product Discovery & Browsing
+**Goal**: Help customers find products they want to buy
+
+#### Features
+- **Infinite Scroll Product Grid**: Mobile-optimized with continuous loading
+- **Shop Branding**: Consistent logo and name across product pages
+- **Optimistic Updates**: Instant feedback for add-to-cart actions
+- **Performance**: Sub-1s page loads with Next.js 15 optimization
+
+#### User Stories
+- As a customer, I want to browse all products in a shop with infinite scrolling
+- As a customer, I want to see which shop I'm browsing (branding at top)
+- As a customer, I want instant feedback when adding items to cart
+- As a customer, I want to easily return to the shop from any product page
+
+#### API Integration
+```typescript
+// Product listing
+const products = await productClient.list({ 
+  pageSize: 20, 
+  pageToken: "" 
+});
+
+// Product details
+const product = await productClient.get({ 
+  id: productId 
+});
+```
+
+### Epic 3: Multi-Shop Cart Experience
+**Goal**: Frictionless cart management across multiple shops
+
+#### Features
+- **Multi-Shop Cart Support**: Organize items by shop
+- **Optimistic Updates**: Instant UI feedback for all cart actions
+- **Shop-Specific Checkout**: Separate checkout buttons per shop
+- **Redis Persistence**: Cart survives browser sessions
+- **X Button Navigation**: Clean exit instead of "continue shopping"
+
+#### User Stories
+- As a customer, I want to add items from multiple shops to my cart
+- As a customer, I want to see items organized by shop in my cart
+- As a customer, I want instant feedback when modifying my cart
+- As a customer, I want to checkout items from a specific shop
+- As a customer, I want a clean way to close my cart
+
+#### API Integration
+```typescript
+// Ensure anonymous user session exists
+const user = await authClient.getSession();
+if (!user.data?.user) {
+  await authClient.signIn.anonymous();
+}
+
+// Cart operations (user ID automatically included in headers)
+await cartClient.addItem({ productId, quantity });
+await cartClient.updateQuantity({ productId, quantity });
+const cart = await cartClient.getCart({});
+```
+
+### Epic 4: Conversion-Optimized Authentication & Checkout
+**Goal**: Maximize conversion with flexible authentication options
+
+#### Features
+- **Flexible Auth Timing**: Signup/signin prompts (app load, pre-checkout, post-checkout)
+- **Account Linking**: Transfer cart from anonymous to registered user
+- **Stripe Hosted Checkout**: No custom checkout page needed
+- **Multi-Shop Order Support**: Handle orders from different shops
+- **Post-Purchase Conversion**: Account creation prompts on success page
+
+#### User Stories
+- As a customer, I want the option to create an account when I'm ready
+- As a customer, I want my cart preserved if I sign up before checkout
+- As a customer, I want a secure, hosted checkout experience
+- As a customer, I want to understand the benefits of creating an account
+- As a customer, I want my order history preserved if I create an account later
+
+#### API Integration
+```typescript
+// Checkout is handled by Stripe directly
+// Shop-specific checkout from cart page
+const handleCheckout = async (shopSlug: string) => {
+  // Ensure user is signed in (offer signup/signin before checkout)
+  await ensureUserAuthenticated(); // Can be anonymous or full account
+  
+  // Create shop-specific checkout session
+  const checkoutSession = await checkoutClient.createCheckoutSession({
+    successUrl: `${window.location.origin}/order-confirmation?shop=${shopSlug}`,
+    cancelUrl: `${window.location.origin}/checkout-cancel`
+  });
+  
+  // Redirect to Stripe Checkout (hosted)
+  window.location.href = checkoutSession.checkoutUrl;
+};
+```
+
+## Technical Implementation
+
+### Next.js App Structure
+```
+app/
+├── page.tsx                     # Shop discovery homepage
+├── s/
+│   └── [shop-slug]/
+│       ├── page.tsx            # Shop homepage (all products with infinite scroll)
+│       ├── products/
+│       │   └── [id]/
+│       │       └── page.tsx    # Product detail (with shop branding)
+│       └── cart/
+│           └── page.tsx        # Multi-shop cart page
+├── order-confirmation/
+│   └── page.tsx                # Global order success (with signup prompt)
+├── checkout-cancel/
+│   └── page.tsx                # Global checkout cancel
+├── api/
+│   └── [[...connect]]/
+│       └── route.ts            # Connect-Next API routes
+└── layout.tsx                  # Root layout with auth
+```
+
+### API Client Setup (Connect-Next Integration)
+```typescript
+// lib/api-clients.ts
+import { createClient } from "@connectrpc/connect";
+import { createConnectTransport } from "@connectrpc/connect-web";
+
+// Use createConnectTransport (gRPC-Web not supported by Kong gateway)
+const transport = createConnectTransport({
+  baseUrl: "https://api.loopmart.co",
+  interceptors: [authInterceptor, shopInterceptor],
+  // Include credentials for cross-origin cookie forwarding
+  fetch: (input, init) => fetch(input, { 
+    ...init, 
+    credentials: "include" 
+  }),
+});
+
+export const productClient = createClient(ProductService, transport);
+export const cartClient = createClient(CartService, transport);
+export const checkoutClient = createClient(CheckoutService, transport);
+
+// Server-side API client factory for SSR with cookie forwarding
+export function createServerApiClients(cookies?: string, shopSlug?: string) {
+  const serverTransport = createConnectTransport({
+    baseUrl,
+    interceptors: [serverAuthInterceptor, serverShopInterceptor],
+  });
+  return {
+    productClient: createClient(ProductService, serverTransport),
+    cartClient: createClient(CartService, serverTransport),
+    // ... other clients
+  };
+}
+```
+
+### State Management Strategy
+**No Cart State Management Needed**
+- Cart operations directly call APIs (Redis-optimized backend)
+- Optimistic updates for instant UI feedback
+- Better Auth handles user sessions automatically
+- Multi-shop cart support via shop-scoped API calls
+
+**API-First Approach**:
+```typescript
+// Direct API calls with optimistic updates
+const addToCart = async (productId: string, quantity: number) => {
+  // Optimistic UI update
+  showCartAddedFeedback();
+  
+  // API call
+  await cartClient.addItem({ productId, quantity });
+  
+  // Refresh cart indicator
+  refreshCartCount();
+};
+```
+
+**Minimal State Management**:
+- Products: Server-side fetching with Next.js caching
+- Cart: Direct API calls with optimistic updates
+- UI State: Component-level useState for modals, loading
+- User Sessions: Better Auth handles anonymous user sessions
+
+## UI/UX Design Principles
+
+### Mobile-First Design
+- **Touch Targets**: Minimum 44px touch targets
+- **Thumb Navigation**: Bottom navigation and CTAs
+- **Responsive Grids**: 2-column mobile, 4+ desktop
+- **Fast Interactions**: Instant visual feedback
+
+### Conversion Optimization
+**Product Cards**:
+- Large, high-quality product images
+- Clear pricing and product names
+- Prominent "Add to Cart" buttons
+- Loading states for user feedback
+
+**Product Pages**:
+- Hero image with zoom capability
+- Clear price and availability
+- Prominent "Add to Cart" CTA
+- Product description and details
+
+**Cart Experience**:
+- Slide-out cart for quick access
+- Clear quantity controls
+- Prominent "Checkout" button
+- Order summary with totals
+
+**Checkout Flow**:
+- Progress indicators
+- Minimal form fields
+- Trust signals (SSL, security badges)
+- Clear order summary
+
+### Performance Targets
+- **First Contentful Paint**: < 1.2s
+- **Largest Contentful Paint**: < 2.5s
+- **Time to Interactive**: < 3.8s
+- **Mobile Page Speed**: > 85
+
+### Performance Strategies
+- **Next.js Image Optimization**: Automatic WebP/AVIF conversion
+- **Code Splitting**: Route-based and dynamic imports
+- **Prefetching**: Link prefetching for navigation
+- **Caching**: Aggressive caching of product data
+- **Streaming**: React Suspense for loading states
+
+## Page Specifications
+
+### 1. Shop Discovery Homepage (`/`)
+**Purpose**: Browse and select shops
+
+**Content**:
+- List of available shops (from auth service organizations)
+- Shop cards with consistent branding
+- Search/filter functionality
+- Optional: Immediate signup/signin prompt with skip option
+
+**Performance**: Server-side rendering with ISR
+
+### 2. Shop Homepage (`/s/[shop-slug]/`)
+**Purpose**: Shop's main product catalog
+
+**Content**:
+- Shop branding header (logo, name)
+- All products in infinite scroll grid
+- Product cards: image, name, price, quick add with optimistic updates
+- Cart indicator (multi-shop aware)
+- Future: Collections support
+
+**Performance**: Server-side rendering with infinite scroll pagination
+
+### 3. Product Detail (`/s/[shop-slug]/products/[id]`)
+**Purpose**: Detailed product view for purchase decision
+
+**Content**:
+- **Shop branding at top**: Logo and name (clickable → back to shop)
+- Large product image (placeholder if not available)
+- Product name, description, price
+- Quantity selector
+- Add to Cart button with optimistic updates
+- Related products (if time permits)
+
+**Performance**: Static generation with ISR
+
+### 4. Multi-Shop Cart (`/s/[shop-slug]/cart`)
+**Purpose**: Cart review and shop-specific checkout
+
+**Content**:
+- **Multi-shop cart support**: Group items by shop
+- Cart items with images, names, quantities
+- Quantity controls and remove buttons
+- Shop-specific order summaries
+- **Shop-specific checkout buttons** (one per shop)
+- **X button to close** (instead of continue shopping)
+- Signup/signin prompt before checkout (conversion optimized)
+
+**Performance**: Client-side rendering with optimistic updates
+
+**Note**: No separate checkout page - Stripe handles checkout flow
+
+### 5. Order Confirmation (`/order-confirmation`)
+**Purpose**: Post-purchase confirmation with conversion optimization
+
+**Content**:
+- Order success message
+- Order details and number
+- Customer information
+- Shop information
+- **Account creation prompt for anonymous users** (post-checkout conversion)
+- Next steps (shipping info, etc.)
+- Account linking benefits explanation
+
+**Performance**: Server-side rendering
+
+### 7. Checkout Cancel (`/checkout-cancel`)
+**Purpose**: Handle cancelled/failed checkouts (global page)
+
+**Content**:
+- Cancellation message
+- Return to cart button
+- Continue shopping option
+- Support information
+
+**Performance**: Static generation
+
+## Auth Service Enhancement Required
+
+### New Shop Listing Endpoint
+**Required Addition**: Add shop listing capability to auth service
+
+#### Implementation Details
+```typescript
+// Add to auth service
+app.get('/api/shops', async (req, res) => {
+  // List all organizations that are shops
+  const shops = await listShopOrganizations();
+  return res.json(shops);
+});
+
+// Shop data structure
+interface Shop {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string;
+  logo?: string; // Future enhancement
+  createdAt: string;
+}
+```
+
+#### Integration Pattern
+- Leverage existing Better Auth organization system
+- Filter organizations by shop type/flag
+- Provide clean API for frontend consumption
+- Support future shop metadata (logo, description, etc.)
+
+## API Limitations & Workarounds
+
+### Current Limitations
+✅ **Shop Discovery**: Implemented in auth service
+- **Implementation**: Added `/api/shops` endpoint to auth service
+- **MVP Approach**: Hardcoded shop list (extensible for future)
+- **Status**: Working shop discovery homepage
+
+❌ **Product Images**: Upload not implemented
+- **Workaround**: Use placeholder images and imageUrl field
+- **Future**: Implement image upload service
+
+❌ **Full User Accounts**: Customer management not implemented
+- **Workaround**: Better Auth anonymous users (authenticated sessions)
+- **Future**: Account linking to upgrade anonymous users to full accounts
+
+❌ **Inventory Tracking**: No stock management
+- **Workaround**: Assume all products in stock
+- **Future**: Add inventory service
+
+❌ **Product Categories**: No categorization
+- **Workaround**: Simple product listing
+- **Future**: Add category management
+
+### Available Features to Leverage
+✅ **Multi-currency**: EUR support built-in
+✅ **Real-time Cart**: Redis-based cart persistence with user ID scoping
+✅ **Order Tracking**: Order status management
+✅ **Payment Processing**: Full Stripe integration
+✅ **Anonymous Users**: Better Auth anonymous sessions with future account linking
+✅ **Session Persistence**: User sessions survive browser restarts
+
+## Security & Privacy
+
+### Data Protection
+- **PCI Compliance**: Payment processing via Stripe (no card data stored)
+- **Session Security**: Secure cookie handling
+- **Input Validation**: Sanitize all user inputs
+- **CSRF Protection**: Built-in Next.js protection
+
+### Performance Security
+- **Rate Limiting**: Prevent API abuse
+- **Input Sanitization**: XSS prevention
+- **HTTPS Only**: All traffic encrypted
+
+## Success Metrics
+
+### Phase 1 (MVP - 2 weeks)
+**Core Features**:
+- [x] Shop discovery homepage
+- [x] Shop listing endpoint in auth service
+- [x] Shop homepage with server-side rendered products
+- [x] Product detail pages with shop branding
+- [x] Better Auth integration with anonymous sessions
+- [x] Server-side rendering with cookie forwarding
+- [x] Mobile-responsive design with shadcn/ui
+- [ ] Multi-shop cart functionality
+- [ ] Stripe hosted checkout integration
+- [ ] Order confirmation with signup prompts
+
+**Performance Targets**:
+- [x] Server-side rendering for instant page loads
+- [x] Proper authentication and authorization flow
+- [x] Cross-origin cookie handling
+- [ ] Mobile PageSpeed Score > 85
+- [ ] Desktop PageSpeed Score > 90
+- [ ] First Contentful Paint < 1.5s
+- [ ] Optimistic updates for cart actions
+
+### Phase 2 (Optimization - 1 week)
+**Enhanced Features**:
+- [ ] Product search functionality
+- [ ] Cart persistence across sessions
+- [ ] Loading states and error handling
+- [ ] SEO optimization
+
+**Performance Targets**:
+- [ ] Mobile PageSpeed Score > 90
+- [ ] First Contentful Paint < 1.2s
+- [ ] Largest Contentful Paint < 2.0s
+
+### Phase 3 (Polish - 1 week) 
+**Advanced Features**:
+- [ ] Product image optimization
+- [ ] Enhanced mobile interactions
+- [ ] A/B testing framework preparation
+- [ ] Analytics integration
+
+**Business Targets**:
+- [ ] Anonymous user conversion tracking
+- [ ] Account linking conversion rates
+- [ ] User journey analysis (anonymous → registered)
+- [ ] Performance monitoring
+
+## Development Timeline
+
+### Week 1: Foundation & Core Features ✅ COMPLETED
+**Days 1-2**: Project setup and API integration ✅
+- Next.js 15 project setup with @connectrpc/connect-next
+- API client configuration with createConnectTransport (gRPC-Web not supported by Kong)
+- Basic routing structure (`/s/[shop-slug]/`)
+- shadcn/ui component setup with Tailwind v4 compatibility
+
+**Days 3-4**: Shop discovery and auth service enhancement ✅
+- Added shop listing endpoint to auth service (`/api/shops`)
+- Shop discovery homepage with real shop data
+- Server-side rendered shop homepage with products
+
+**Days 5-7**: Product pages and authentication ✅
+- Product detail pages with shop branding and navigation
+- Server-side rendering with proper cookie forwarding
+- Better Auth anonymous session integration
+- Resolved authentication issues with member plugin
+
+### Week 2: Authentication & Polish
+**Days 8-10**: Authentication & checkout integration
+- Better Auth anonymous user flow
+- Account linking implementation
+- Stripe hosted checkout integration
+- Order confirmation with signup prompts
+
+**Days 11-12**: Performance & UX optimization
+- Optimistic updates refinement
+- Mobile-responsive design with shadcn/ui
+- Infinite scroll optimization
+- Multi-shop cart UX polish
+
+**Days 13-14**: Testing & deployment
+- Cross-browser testing
+- Performance testing with Next.js 15
+- Production deployment
+
+## Risk Mitigation
+
+### Technical Risks
+**API Limitations**: Limited by existing service capabilities
+- **Mitigation**: Clear MVP scope, future enhancement plan
+
+**Performance**: Mobile-first performance requirements
+- **Mitigation**: Next.js optimization, aggressive caching
+
+**Third-party Dependencies**: Stripe integration complexity
+- **Mitigation**: Use existing checkout service, thorough testing
+
+### Business Risks
+**User Experience**: Anonymous-only checkout limitation
+- **Mitigation**: Focus on guest checkout optimization
+
+**Product Discovery**: No shop discovery for initial users
+- **Mitigation**: Direct shop URL sharing, future shop listing
+
+**Conversion Rate**: Unproven conversion optimization
+- **Mitigation**: Follow Shopify Shop app patterns, A/B testing framework
+
+## Future Enhancements
+
+### Phase 4: Account Linking & User Management
+- Account linking for anonymous users
+- Customer registration and login upgrade path
+- Order history transfer from anonymous to registered
+- Saved addresses and preferences
+
+### Phase 5: Shop Discovery
+- Shop listing and search
+- Shop categories and filtering
+- Shop ratings and reviews
+
+### Phase 6: Advanced Features
+- Product recommendations
+- Wishlist functionality
+- Social sharing
+- Push notifications (PWA)
+
+### Phase 7: Analytics & Optimization
+- Advanced conversion tracking
+- A/B testing implementation
+- Personalization features
+- Performance monitoring
+
+## Conclusion
+
+The LoopMart Shop App will deliver a high-conversion, mobile-first e-commerce experience by leveraging the existing robust microservices architecture. The focus on performance, user experience, and conversion optimization will create a competitive customer shopping experience while working within current API limitations.
+
+The phased approach ensures rapid MVP delivery while establishing a foundation for future enhancements as additional services become available.

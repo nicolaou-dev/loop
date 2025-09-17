@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package connect_account.v1;
+
+service ConnectAccountService {
+  rpc CreateConnectAccount(CreateConnectAccountRequest) returns (CreateConnectAccountResponse);
+  rpc CreateConnectAccountLink(CreateConnectAccountLinkRequest) returns (CreateConnectAccountLinkResponse);
+  rpc GetAccountStatus(GetAccountStatusRequest) returns (GetAccountStatusResponse);
+  rpc CreateComponentSession(CreateComponentSessionRequest) returns (CreateComponentSessionResponse);
+}
+
+message CreateConnectAccountRequest {}
+
+message CreateConnectAccountResponse {
+  string account = 1;
+}
+
+message CreateConnectAccountLinkRequest {
+  string account = 1;
+  string return_url = 2;
+  string refresh_url = 3;
+}
+
+message CreateConnectAccountLinkResponse {
+  string url = 1;
+}
+
+message GetAccountStatusRequest {
+  string account = 1;
+}
+
+message GetAccountStatusResponse {
+  bool charges_enabled = 1;
+  bool payouts_enabled = 2;
+  repeated string currently_due = 3;
+  repeated string eventually_due = 4;
+  repeated string past_due = 5;
+  string disabled_reason = 6;
+}
+
+message CreateComponentSessionRequest {
+  string account = 1;
+  repeated string components = 2;
+}
+
+message CreateComponentSessionResponse {
+  string client_secret = 1;
+}
+
